@@ -29,8 +29,13 @@ header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12
 #time{font-size:clamp(24px,5vw,40px);font-weight:200;letter-spacing:.08em;font-variant-numeric:tabular-nums}
 #date{font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.6;margin-top:2px}
 main{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-height:0}
-.frame{position:relative;width:100%;max-width:1100px;aspect-ratio:16/9;max-height:100%;border:1px solid var(--fg);background:#000;overflow:hidden}
-video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.1)}
+.frame{position:relative;width:100%;height:100%;border:1px solid var(--fg);background:#000;overflow:hidden;cursor:pointer}
+body{overflow:hidden}
+:fullscreen footer{display:none}
+:fullscreen main{padding:0 12px 12px}
+#hint{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#000;border:1px solid #fff;padding:8px 16px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .6s}
+#hint.show{opacity:1}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 video{display:none}
 footer{display:flex;justify-content:space-between;align-items:center;padding:14px 28px;border-top:1px solid var(--line);font-size:11px;letter-spacing:.2em;text-transform:uppercase}
 button,label.btn{background:none;color:var(--fg);border:1px solid var(--fg);padding:8px 16px;font:inherit;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
@@ -53,11 +58,13 @@ input{display:none}
 <footer>
   <span></span>
   <span>
+    <button id="fs" type="button">Full screen</button>
     <label class="btn" for="file">Load video</label>
     <input id="file" type="file" accept="video/*">
     <button id="mute" type="button">Sound off</button>
   </span>
 </footer>
+<div id="hint"></div>
 <script>
 (function(){
   var t=document.getElementById('time'),d=document.getElementById('date');
@@ -126,9 +133,9 @@ input{display:none}
   }
   function loadWeather(){
     fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'&current=temperature_2m,weather_code&timezone=auto')
-      .then(function(r){return r.json();})
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
       .then(function(d){showWeather(kind(d.current.weather_code),d.current.temperature_2m);})
-      .catch(function(){wt.textContent='Weather unavailable';});
+      .catch(function(e){console.error('Weather error:',e);wt.textContent='Weather unavailable';});
   }
   loadWeather();setInterval(loadWeather,15*60*1000);
 
@@ -144,6 +151,21 @@ input{display:none}
     vid.muted=!vid.muted;m.textContent=vid.muted?'Sound off':'Sound on';
     if(!vid.muted)vid.play().catch(function(){});
   });
+
+  /* Full screen: click the video, press F or Enter to enter; press Backspace to leave. */
+  var hint=document.getElementById('hint'),ht;
+  function say(msg){hint.textContent=msg;hint.classList.add('show');clearTimeout(ht);ht=setTimeout(function(){hint.classList.remove('show');},4500);}
+  function enter(){var el=document.documentElement;(el.requestFullscreen||el.webkitRequestFullscreen).call(el);}
+  function leave(){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}
+  function isFs(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+  document.getElementById('fs').addEventListener('click',enter);
+  document.querySelector('.frame').addEventListener('click',function(){if(!isFs())enter();});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Backspace'&&isFs()){e.preventDefault();leave();}
+    else if((e.key==='f'||e.key==='F'||e.key==='Enter')&&!isFs()){enter();}
+  });
+  document.addEventListener('fullscreenchange',function(){say(isFs()?'Press Backspace to exit full screen':'Click the video or press F for full screen');});
+  setTimeout(function(){say('Click the video or press F for full screen');},800);
 })();
 </script>
 </body>
